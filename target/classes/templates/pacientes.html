@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Recepção Hospitalar - Identificação de Pacientes</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #areaImpressaoCarteirinha, #areaImpressaoCarteirinha * {
+                visibility: visible;
+            }
+            #areaImpressaoCarteirinha {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+<div class="container-fluid px-4 mt-4 mb-5">
+    <h2 class="text-primary mb-4">Registro de Identidade Hospitalar</h2>
+
+    <!-- Formulário de Admissão / Triagem -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white fw-bold">Ficha de Identificação do Paciente</div>
+        <div class="card-body">
+            <form th:action="@{/pacientes/salvar}" th:object="${novoPaciente}" method="post" class="row g-3">
+
+                <!-- Campo oculto que envia a foto capturada para o Java -->
+                <input type="hidden" th:field="*{foto}" id="fotoBase64">
+
+               <!-- Coluna da Webcam / Upload de Foto (Formato 3x4) -->
+                <div class="col-md-3">
+                    <div class="border rounded bg-white p-3 text-center h-100 d-flex flex-column justify-content-between">
+                        <label class="form-label fw-semibold text-primary mb-1">Foto do Paciente (3x4)</label>
+
+                        <select id="seletorCamera" class="form-select form-select-sm mb-2" title="Selecione a câmera">
+                            <option value="">Detectando câmeras...</option>
+                        </select>
+
+                        <div class="mx-auto my-1 bg-dark rounded-3 shadow-sm overflow-hidden d-flex align-items-center justify-content-center border"
+                             style="width: 135px; height: 180px;">
+                            <span id="placeholderCamera" class="text-white-50 small px-2">Sem foto</span>
+                            <video id="videoWebcam" autoplay playsinline class="d-none w-100 h-100"
+                                   style="object-fit: cover; object-position: center;"></video>
+                            <img id="previewFoto" alt="Foto capturada" class="d-none w-100 h-100"
+                                 style="object-fit: cover; object-position: center top;">
+                        </div>
+
+                        <canvas id="canvasCaptura" width="300" height="400" class="d-none"></canvas>
+                        <input type="file" id="inputArquivoFoto" accept="image/*" class="d-none" onchange="carregarFotoArquivo(this)">
+
+                        <div class="d-flex flex-wrap justify-content-center gap-1 mt-2">
+                            <button type="button" id="btnLigarCamera" class="btn btn-outline-primary btn-sm" onclick="ligarWebcam()">
+                                Ativar Câmera
+                            </button>
+                            <button type="button" id="btnCapturarFoto" class="btn btn-primary btn-sm d-none" onclick="capturarFoto()">
+                                Tirar Foto
+                            </button>
+                            <button type="button" id="btnRefazerFoto" class="btn btn-outline-secondary btn-sm d-none" onclick="ligarWebcam()">
+                                Tirar Outra
+                            </button>
+                            <button type="button" class="btn btn-outline-dark btn-sm" onclick="document.getElementById('inputArquivoFoto').click()">
+                                Escolher Arquivo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Coluna dos Dados Cadastrais -->
+                <div class="col-md-9">
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label">Nome Completo</label>
+                            <input type="text" th:field="*{nome}" class="form-control" placeholder="Ex: Carlos Eduardo Santos" required>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">CPF</label>
+                            <input type="text" th:field="*{cpf}" class="form-control" placeholder="000.000.000-00" required>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label">Número do Registro SUS (CNS)</label>
+                            <input type="text" th:field="*{registroSus}" class="form-control" placeholder="000 0000 0000 0000" required>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Data de Nascimento</label>
+                            <input type="date" th:field="*{dataNascimento}" class="form-control" required>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Tipo Sanguíneo</label>
+                            <select th:field="*{tipoSanguineo}" class="form-select">
+                                <option value="Não informado">Selecione...</option>
+                                <option value="A+">A+</option>
+                                <option value="A-">A-</option>
+                                <option value="B+">B+</option>
+                                <option value="B-">B-</option>
+                                <option value="AB+">AB+</option>
+                                <option value="AB-">AB-</option>
+                                <option value="O+">O+</option>
+                                <option value="O-">O-</option>
+                            </select>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Altura (m)</label>
+                            <input type="number" step="0.01" min="0" max="3" th:field="*{altura}" class="form-control" placeholder="Ex: 1.75" required>
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label">Peso (kg)</label>
+                            <input type="number" step="0.1" min="0" max="500" th:field="*{peso}" class="form-control" placeholder="Ex: 72.5" required>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label class="form-label">Alergia a Medicamentos</label>
+                            <input type="text" th:field="*{alergiaMedicamento}" class="form-control" placeholder="Ex: Dipirona, Penicilina, Anti-inflamatórios (deixe vazio se não possuir)">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 text-end">
+                    <button type="submit" class="btn btn-success px-4">Registrar Paciente</button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- Tabela de Pacientes Identificados -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white fw-bold">Pacientes Registrados no Sistema</div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Registro</th>
+                            <th>Foto</th>
+                            <th>Nome Completo</th>
+                            <th>CPF</th>
+                            <th>Registro SUS</th>
+                            <th>Nascimento</th>
+                            <th>Tipo Sang.</th>
+                            <th>Altura</th>
+                            <th>Peso</th>
+                            <th>Alergia Medicamentosa</th>
+                            <th class="text-center">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:if="${#lists.isEmpty(listaPacientes)}">
+                            <td colspan="11" class="text-center text-muted py-4">Nenhum paciente registrado na recepção ainda.</td>
+                        </tr>
+                        <tr th:each="p : ${listaPacientes}">
+                            <td>
+                                <span class="badge bg-secondary fs-6" th:text="'#' + ${p.id}"></span>
+                            </td>
+                            <td>
+                                <img th:if="${!#strings.isEmpty(p.foto)}"
+                                     th:src="${p.foto}"
+                                     alt="Foto"
+                                     class="rounded-circle border shadow-sm"
+                                     style="width: 44px; height: 44px; object-fit: cover; object-position: center top;">
+                                <span th:if="${#strings.isEmpty(p.foto)}"
+                                      class="badge bg-light text-secondary border">Sem foto</span>
+                            </td>
+                            <td class="fw-semibold" th:text="${p.nome}"></td>
+                            <td th:text="${p.cpf}"></td>
+                            <td th:text="${p.registroSus}"></td>
+                            <td th:text="${p.dataNascimento}"></td>
+                            <td>
+                                <span class="badge bg-danger" th:text="${p.tipoSanguineo}"></span>
+                            </td>
+                            <td th:text="${#numbers.formatDecimal(p.altura, 1, 'POINT', 2, 'COMMA')} + ' m'"></td>
+                            <td th:text="${#numbers.formatDecimal(p.peso, 1, 'POINT', 1, 'COMMA')} + ' kg'"></td>
+                            <td>
+                                <span class="badge bg-warning text-dark"
+                                      th:if="${!#strings.isEmpty(p.alergiaMedicamento)}"
+                                      th:text="${p.alergiaMedicamento}"></span>
+                                <span class="text-muted"
+                                      th:if="${#strings.isEmpty(p.alergiaMedicamento)}">Nenhuma</span>
+                            </td>
+                            <td class="text-center">
+                                <div class="d-flex justify-content-center gap-1">
+                                    <button type="button"
+                                            class="btn btn-primary btn-sm"
+                                            th:data-id="${p.id}"
+                                            th:data-nome="${p.nome}"
+                                            th:data-cpf="${p.cpf}"
+                                            th:data-sus="${p.registroSus}"
+                                            th:data-nascimento="${p.dataNascimento}"
+                                            th:data-sangue="${p.tipoSanguineo}"
+                                            th:data-altura="${p.altura}"
+                                            th:data-peso="${p.peso}"
+                                            th:data-alergia="${p.alergiaMedicamento}"
+                                            th:data-foto="${p.foto}"
+                                            onclick="abrirCarteirinha(this)">
+                                        Gerar ID
+                                    </button>
+                                    <a th:href="@{/pacientes/remover/{id}(id=${p.id})}"
+                                       class="btn btn-outline-danger btn-sm"
+                                       onclick="return confirm('Deseja remover este registro hospitalar?');">Remover</a>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal da Carteirinha de Identificação Hospitalar -->
+<div class="modal fade" id="modalCarteirinha" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold">Carteirinha de Identificação Hospitalar</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body p-4" id="areaImpressaoCarteirinha">
+                <div class="border border-2 border-primary rounded-3 p-3 bg-white">
+                    <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                        <div>
+                            <small class="text-uppercase text-muted fw-bold d-block">Identificação do Paciente</small>
+                            <span class="fw-bold text-primary fs-5">UNIDADE HOSPITALAR</span>
+                        </div>
+                        <span id="carteirinhaCodigo" class="badge bg-primary fs-6 px-3 py-2"></span>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <img id="carteirinhaFoto"
+                             alt="Foto do Paciente"
+                             class="rounded-3 border border-2 border-primary shadow-sm flex-shrink-0"
+                             style="width: 90px; height: 120px; object-fit: cover; object-position: center top;">
+                        <div>
+                            <small class="text-muted d-block">Nome do Paciente</small>
+                            <strong id="carteirinhaNome" class="fs-5 text-dark d-block"></strong>
+                            <span class="badge bg-danger mt-1" id="carteirinhaSangue"></span>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <small class="text-muted d-block">CPF</small>
+                            <span id="carteirinhaCpf" class="fw-semibold"></span>
+                        </div>
+                        <div class="col-6">
+                            <small class="text-muted d-block">Cartão SUS (CNS)</small>
+                            <span id="carteirinhaSus" class="fw-semibold"></span>
+                        </div>
+                        <div class="col-6">
+                            <small class="text-muted d-block">Nascimento</small>
+                            <span id="carteirinhaNascimento" class="fw-semibold"></span>
+                        </div>
+                        <div class="col-6">
+                            <small class="text-muted d-block">Altura / Peso</small>
+                            <span id="carteirinhaMedidas" class="fw-semibold"></span>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 pt-2 border-top">
+                        <small class="text-muted d-block">Alergia a Medicamentos</small>
+                        <span id="carteirinhaAlergia" class="fw-bold text-danger"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
+                <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir Carteirinha</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    let streamAtual = null;
+
+    // Recorta e centraliza qualquer foto para o formato 3x4 sem distorcer
+    function desenharImagemProporcional(origem, larguraOrigem, alturaOrigem) {
+        const canvas = document.getElementById('canvasCaptura');
+        const contexto = canvas.getContext('2d');
+
+        const escala = Math.max(canvas.width / larguraOrigem, canvas.height / alturaOrigem);
+        const larguraDesenho = larguraOrigem * escala;
+        const alturaDesenho = alturaOrigem * escala;
+        const posX = (canvas.width - larguraDesenho) / 2;
+        const posY = (canvas.height - alturaDesenho) / 2;
+
+        contexto.clearRect(0, 0, canvas.width, canvas.height);
+        contexto.drawImage(origem, posX, posY, larguraDesenho, alturaDesenho);
+
+        return canvas.toDataURL('image/jpeg', 0.85);
+    }
+
+   async function listarCameras() {
+        const seletor = document.getElementById('seletorCamera');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+
+        try {
+            const valorAnterior = seletor.value;
+            const dispositivos = await navigator.mediaDevices.enumerateDevices();
+            const cameras = dispositivos.filter(d => d.kind === 'videoinput');
+
+            seletor.innerHTML = '';
+            if (cameras.length === 0) {
+                seletor.innerHTML = '<option value="">Nenhuma câmera detectada</option>';
+                return;
+            }
+
+            cameras.forEach((cam, index) => {
+                const opcao = document.createElement('option');
+                opcao.value = cam.deviceId;
+                opcao.textContent = cam.label || `Câmera ${index + 1}`;
+                seletor.appendChild(opcao);
+            });
+
+            if (valorAnterior) {
+                seletor.value = valorAnterior;
+            }
+        } catch (e) {
+            console.error('Erro ao listar câmeras:', e);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', listarCameras);
+
+    async function ligarWebcam() {
+        const video = document.getElementById('videoWebcam');
+        const preview = document.getElementById('previewFoto');
+        const placeholder = document.getElementById('placeholderCamera');
+        const btnLigar = document.getElementById('btnLigarCamera');
+        const btnCapturar = document.getElementById('btnCapturarFoto');
+        const btnRefazer = document.getElementById('btnRefazerFoto');
+        const seletor = document.getElementById('seletorCamera');
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            alert('Este navegador não suporta acesso à webcam. Use o botão "Escolher Arquivo".');
+            return;
+        }
+
+        if (streamAtual) {
+            streamAtual.getTracks().forEach(track => track.stop());
+            streamAtual = null;
+        }
+
+        const deviceId = seletor.value;
+        const restricoesVideo = deviceId ? { deviceId: { exact: deviceId } } : true;
+
+        try {
+            streamAtual = await navigator.mediaDevices.getUserMedia({ video: restricoesVideo, audio: false });
+            video.srcObject = streamAtual;
+
+            await listarCameras();
+
+            placeholder.classList.add('d-none');
+            preview.classList.add('d-none');
+            video.classList.remove('d-none');
+
+            btnLigar.classList.add('d-none');
+            btnRefazer.classList.add('d-none');
+            btnCapturar.classList.remove('d-none');
+        } catch (erro) {
+            alert('Falha ao abrir a câmera selecionada (' + erro.name + '). Troque a opção na lista acima de "Ativar Câmera" ou use "Escolher Arquivo".');
+        }
+    }
+
+    function capturarFoto() {
+        const video = document.getElementById('videoWebcam');
+        const preview = document.getElementById('previewFoto');
+        const inputFoto = document.getElementById('fotoBase64');
+        const btnCapturar = document.getElementById('btnCapturarFoto');
+        const btnRefazer = document.getElementById('btnRefazerFoto');
+
+        const imagemBase64 = desenharImagemProporcional(video, video.videoWidth, video.videoHeight);
+        inputFoto.value = imagemBase64;
+        preview.src = imagemBase64;
+
+        if (streamAtual) {
+            streamAtual.getTracks().forEach(track => track.stop());
+            streamAtual = null;
+        }
+
+        video.classList.add('d-none');
+        preview.classList.remove('d-none');
+
+        btnCapturar.classList.add('d-none');
+        btnRefazer.classList.remove('d-none');
+    }
+
+    function carregarFotoArquivo(input) {
+        if (!input.files || !input.files[0]) return;
+
+        const leitor = new FileReader();
+        leitor.onload = function (evento) {
+            const img = new Image();
+            img.onload = function () {
+                const imagemBase64 = desenharImagemProporcional(img, img.width, img.height);
+                document.getElementById('fotoBase64').value = imagemBase64;
+
+                const preview = document.getElementById('previewFoto');
+                preview.src = imagemBase64;
+
+                document.getElementById('placeholderCamera').classList.add('d-none');
+                document.getElementById('videoWebcam').classList.add('d-none');
+                preview.classList.remove('d-none');
+            };
+            img.src = evento.target.result;
+        };
+        leitor.readAsDataURL(input.files[0]);
+    }
+
+    function abrirCarteirinha(botao) {
+        const id = botao.getAttribute('data-id');
+        const nome = botao.getAttribute('data-nome');
+        const cpf = botao.getAttribute('data-cpf');
+        const sus = botao.getAttribute('data-sus');
+        const nascimentoRaw = botao.getAttribute('data-nascimento');
+        const sangue = botao.getAttribute('data-sangue');
+        const altura = parseFloat(botao.getAttribute('data-altura')).toFixed(2).replace('.', ',');
+        const peso = parseFloat(botao.getAttribute('data-peso')).toFixed(1).replace('.', ',');
+        const alergia = botao.getAttribute('data-alergia');
+        const foto = botao.getAttribute('data-foto');
+
+        const codigoFormatado = 'HOSP-' + String(id).padStart(4, '0');
+        const partesData = nascimentoRaw ? nascimentoRaw.split('-') : [];
+        const nascimentoFormatado = partesData.length === 3
+            ? `${partesData[2]}/${partesData[1]}/${partesData[0]}`
+            : nascimentoRaw;
+
+        const placeholderAvatar = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='90' height='120' viewBox='0 0 90 120'><rect width='90' height='120' fill='%23e9ecef'/><circle cx='45' cy='42' r='18' fill='%23adb5bd'/><path d='M16 108c0-19 13-32 29-32s29 13 29 32' fill='%23adb5bd'/></svg>";
+
+        document.getElementById('carteirinhaFoto').src = (foto && foto.trim() !== '') ? foto : placeholderAvatar;
+        document.getElementById('carteirinhaCodigo').textContent = codigoFormatado;
+        document.getElementById('carteirinhaNome').textContent = nome;
+        document.getElementById('carteirinhaCpf').textContent = cpf;
+        document.getElementById('carteirinhaSus').textContent = sus;
+        document.getElementById('carteirinhaNascimento').textContent = nascimentoFormatado;
+        document.getElementById('carteirinhaSangue').textContent = 'Tipo Sanguíneo: ' + sangue;
+        document.getElementById('carteirinhaMedidas').textContent = `${altura}m / ${peso}kg`;
+
+        const elAlergia = document.getElementById('carteirinhaAlergia');
+        if (alergia && alergia.trim() !== '') {
+            elAlergia.textContent = alergia;
+            elAlergia.className = 'fw-bold text-danger';
+        } else {
+            elAlergia.textContent = 'Nenhuma alergia registrada';
+            elAlergia.className = 'fw-semibold text-success';
+        }
+
+        const modal = new bootstrap.Modal(document.getElementById('modalCarteirinha'));
+        modal.show();
+    }
+</script>
+
+</body>
+</html>
